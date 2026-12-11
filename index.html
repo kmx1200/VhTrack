@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14342f">
+<title>VhTrack</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root { --bg:#14342f; --fg:#fff; --acc:#f5b400; --ok:#2e9e6b; --bad:#d64040; --btn:56px; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); font-family:system-ui,Arial,sans-serif; color:var(--fg); touch-action:manipulation; }
+#app { position:fixed; inset:0; display:flex; }
+#map { flex:1; min-width:0; height:100%; background:#dde; }
+#side { width:calc(var(--btn) + 12px); background:var(--bg); display:flex; flex-direction:column; gap:5px; padding:5px 6px; overflow-y:auto; }
+.b { width:var(--btn); min-height:var(--btn); flex:1 1 var(--btn); max-height:70px; border:0; border-radius:10px; background:#24544b; color:#fff; font-size:11px; font-weight:700; line-height:1.1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:2px; }
+.b svg { width:24px; height:24px; stroke:currentColor; fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.b.on { background:var(--acc); color:#222; }
+.b.rec { background:var(--bad); }
+.b.rec.on { animation:pulse 1.2s infinite; color:#fff; }
+@keyframes pulse { 50% { opacity:.6; } }
+#bar { position:absolute; left:6px; top:6px; right:calc(var(--btn) + 24px); z-index:500; display:flex; gap:6px; pointer-events:none; }
+#bar > div { background:rgba(20,52,47,.88); border-radius:8px; padding:5px 9px; font-size:14px; font-weight:600; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#msg.err { background:rgba(214,64,64,.92); }
+#sheet { position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,.55); display:none; }
+#sheet.on { display:flex; align-items:center; justify-content:center; }
+#panel { background:#fff; color:#222; width:min(94vw,640px); max-height:94vh; border-radius:14px; display:flex; flex-direction:column; overflow:hidden; }
+#tabs { display:flex; background:var(--bg); }
+#tabs button { flex:1; height:48px; border:0; background:none; color:#cfe; font-size:15px; font-weight:700; }
+#tabs button.on { background:#fff; color:#14342f; }
+#tabs .x { flex:0 0 56px; color:#fff; font-size:22px; }
+#content { padding:10px; overflow-y:auto; flex:1; }
+.row { display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #ddd; min-height:52px; }
+.row .t { flex:1; min-width:0; font-size:15px; font-weight:600; word-break:break-word; }
+.row .t small { display:block; font-weight:400; color:#666; font-size:12px; }
+.btn { min-height:48px; padding:0 14px; border:0; border-radius:10px; background:var(--bg); color:#fff; font-size:15px; font-weight:700; }
+.btn.sec { background:#e3ece9; color:#14342f; }
+.btn.red { background:var(--bad); }
+.btn.sm { min-height:44px; padding:0 10px; font-size:14px; }
+.note { font-size:13px; color:#555; margin:8px 2px; }
+label.chk { display:flex; align-items:center; gap:10px; min-height:48px; font-size:15px; }
+label.chk input { width:24px; height:24px; }
+select { min-height:48px; font-size:15px; padding:0 8px; border-radius:8px; }
+progress { width:100%; height:18px; }
+.prl { background:#14342f; color:#fff; border-radius:3px; font-size:11px; font-weight:700; padding:0 3px; white-space:nowrap; border:1px solid #fff; }
+.me { width:18px; height:18px; border-radius:50%; background:#1a73e8; border:3px solid #fff; box-shadow:0 0 0 2px rgba(26,115,232,.4); }
+.leaflet-control-zoom a { width:44px !important; height:44px !important; line-height:44px !important; font-size:22px !important; }
+.leaflet-control-attribution { font-size:9px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map"></div>
+  <div id="side">
+    <button class="b" id="bFond"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span id="fondLbl">IGN</span></button>
+    <button class="b" id="bVh"><svg viewBox="0 0 24 24"><path d="M4 19c4 0 3-14 8-14s4 14 8 14"/></svg>Tracé VH</button>
+    <button class="b" id="bRd"><svg viewBox="0 0 24 24"><path d="M5 21 9 3M15 21l4-18M12 5v3m0 4v3"/></svg>RD</button>
+    <button class="b" id="bPr"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Z"/></svg>PR</button>
+    <button class="b" id="bGps"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>GPS</button>
+    <button class="b rec" id="bRec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg><span id="recLbl">REC</span></button>
+    <button class="b" id="bMenu"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Traces</button>
+  </div>
+  <div id="bar"><div id="msg">VhTrack</div><div id="info" hidden></div></div>
+</div>
+
+<div id="sheet"><div id="panel">
+  <div id="tabs">
+    <button data-t="vh" class="on">Tracés VH</button>
+    <button data-t="tr">Mes traces</button>
+    <button data-t="off">Hors ligne</button>
+    <button class="x" id="sheetX">✕</button>
+  </div>
+  <div id="content"></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = function (k, v) {
+    try { if (v === undefined) { var s = localStorage.getItem(k); return s ? JSON.parse(s) : null; } localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { return false; }
+  };
+
+  // ---------- Carte et fonds ----------
+  var IGN = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM&LAYER=";
+  var BASES = [
+    { k: "ign", lbl: "IGN", url: IGN + "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", att: "© IGN", dl: true },
+    { k: "ortho", lbl: "Photo", url: IGN + "ORTHOIMAGERY.ORTHOPHOTOS&FORMAT=image/jpeg&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}", att: "© IGN", dl: true },
+    { k: "osm", lbl: "Plan", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", att: "© OpenStreetMap", dl: false }
+  ];
+  var map = L.map("map", { zoomControl: true, center: [47.75, -2.7], zoom: 10, maxZoom: 19, preferCanvas: true });
+  map.zoomControl.setPosition("bottomleft");
+  map.createPane("rdPane").style.zIndex = 410;
+  map.createPane("vhPane").style.zIndex = 420;
+  map.createPane("recPane").style.zIndex = 430;
+  map.createPane("prPane").style.zIndex = 440;
+  var baseIdx = Math.max(0, Math.min(2, +(LS("vt-base") || 0))), baseLayer = null;
+  function setBase(i) {
+    baseIdx = i; LS("vt-base", i);
+    if (baseLayer) map.removeLayer(baseLayer);
+    var b = BASES[i];
+    baseLayer = L.tileLayer(b.url, { maxZoom: 19, maxNativeZoom: 18, attribution: b.att, crossOrigin: true }).addTo(map);
+    baseLayer.bringToBack();
+    $("fondLbl").textContent = b.lbl;
+  }
+  setBase(baseIdx);
+  $("bFond").onclick = function () { setBase((baseIdx + 1) % BASES.length); say("Fond : " + BASES[baseIdx].lbl); };
+  var v0 = LS("vt-view"); if (v0) map.setView(v0.c, v0.z);
+  map.on("moveend", function () { LS("vt-view", { c: [map.getCenter().lat, map.getCenter().lng], z: map.getZoom() }); drawPr(); });
+  window.addEventListener("resize", function () { map.invalidateSize(); });
+
+  var msgT;
+  function say(t, err) {
+    var m = $("msg"); m.textContent = t; m.className = err ? "err" : "";
+    clearTimeout(msgT); msgT = setTimeout(function () { m.textContent = "VhTrack"; m.className = ""; }, err ? 6000 : 3500);
+  }
+
+  // ---------- Géométrie ----------
+  function hav(a, b) {
+    var R = 6371000, r = Math.PI / 180, dl = (b[0] - a[0]) * r, dn = (b[1] - a[1]) * r;
+    var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dn / 2) * Math.sin(dn / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function fmtD(m) { return m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : Math.round(m) + " m"; }
+  // Projette p [lat,lon] sur la polyligne pts ; renvoie distance au tracé, abscisse curviligne et longueur totale
+  function project(p, pts) {
+    var kx = Math.cos(p[0] * Math.PI / 180) * 111320, ky = 110540, best = { d: Infinity, along: 0 }, cum = 0;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var ax = (pts[i][1] - p[1]) * kx, ay = (pts[i][0] - p[0]) * ky, bx = (pts[i + 1][1] - p[1]) * kx, by = (pts[i + 1][0] - p[0]) * ky;
+      var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+      var px = ax + t * dx, py = ay + t * dy, d = Math.sqrt(px * px + py * py), sl = Math.sqrt(l2);
+      if (d < best.d) best = { d: d, along: cum + t * sl };
+      cum += sl;
+    }
+    best.total = cum;
+    return best;
+  }
+
+  // ---------- Référentiel RD et PR ----------
+  var SITES = { "Questembert": "#d64040", "Muzillac": "#f08a24", "Grand-Champ": "#2e9e6b", "La Gacilly": "#e8c010", "Vannes / Saint-Avé": "#2a6fdb" };
+  var rdLayer = null, rdOn = !!LS("vt-rd"), prOn = !!LS("vt-pr"), prData = null, prGroup = L.layerGroup().addTo(map);
+  function jget(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function setRd(on) {
+    rdOn = on; LS("vt-rd", on); $("bRd").classList.toggle("on", on);
+    if (!on) { if (rdLayer) map.removeLayer(rdLayer); return; }
+    if (rdLayer) { rdLayer.addTo(map); return; }
+    jget("donnees/lineaire.json").then(function (fc) {
+      rdLayer = L.geoJSON(fc, {
+        pane: "rdPane",
+        style: function (f) { return { color: SITES[f.properties.site] || "#555", weight: 4, opacity: .85 }; },
+        onEachFeature: function (f, l) { var p = f.properties; l.bindPopup("<b>" + (p.axe || "").replace(/^56 /, "") + "</b><br>" + (p.site || "") + "<br>PR " + p.deb + " → " + p.fin); }
+      });
+      if (rdOn) rdLayer.addTo(map);
+    }).catch(function () { say("RD indisponible (données non chargées).", true); });
+  }
+  function setPr(on) {
+    prOn = on; LS("vt-pr", on); $("bPr").classList.toggle("on", on);
+    if (!on) { prGroup.clearLayers(); return; }
+    if (prData) { drawPr(); return; }
+    jget("donnees/pr.json").then(function (d) { prData = d.pr; drawPr(); }).catch(function () { say("PR indisponibles (données non chargées).", true); });
+  }
+  function drawPr() {
+    prGroup.clearLayers();
+    if (!prOn || !prData) return;
+    var z = map.getZoom(); if (z < 12) return;
+    var b = map.getBounds().pad(0.1), n = 0, full = z >= 16, lbl = z >= 14;
+    for (var i = 0; i < prData.length && n < 500; i++) {
+      var q = prData[i];
+      if (!b.contains([q[1], q[0]])) continue;
+      n++;
+      var nm = String(q[2]).replace(/^56 /, "").replace(/^([DN])0*/, "$1");
+      if (lbl) L.marker([q[1], q[0]], { pane: "prPane", interactive: false, icon: L.divIcon({ className: "", iconSize: null, html: '<span class="prl">' + (full ? nm + " " : "") + q[3] + "</span>" }) }).addTo(prGroup);
+      else L.circleMarker([q[1], q[0]], { pane: "prPane", radius: 4, color: "#fff", weight: 1, fillColor: "#14342f", fillOpacity: 1, interactive: false }).addTo(prGroup);
+    }
+  }
+  $("bRd").onclick = function () { setRd(!rdOn); };
+  $("bPr").onclick = function () { setPr(!prOn); };
+
+  // ---------- Tracés VH ----------
+  var PAL = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#008080", "#9a6324", "#800000"];
+  var routes = LS("vt-routes") || [], routeId = LS("vt-route"), vhGroup = L.layerGroup().addTo(map), cur = null;
+  function saveRoutes() {
+    if (!LS("vt-routes", routes)) { routes.shift(); if (routes.length) saveRoutes(); }
+  }
+  function thin(pts) {
+    var out = [], last = null;
+    pts.forEach(function (p, i) { if (!last || i === pts.length - 1 || hav(last, p) >= 3) { out.push([+p[0].toFixed(6), +p[1].toFixed(6)]); last = p; } });
+    return out;
+  }
+  function parseGpx(text, fallback) {
+    var doc = new DOMParser().parseFromString(text, "application/xml");
+    if (doc.querySelector("parsererror")) return null;
+    var segs = [];
+    function pts(el, tag) { var o = []; el.querySelectorAll(tag).forEach(function (n) { var a = parseFloat(n.getAttribute("lat")), b = parseFloat(n.getAttribute("lon")); if (!isNaN(a) && !isNaN(b)) o.push([a, b]); }); return o; }
+    function nm(el) { for (var i = 0; i < el.children.length; i++) if (el.children[i].localName === "name") return el.children[i].textContent.trim(); return ""; }
+    function col(el) {
+      var all = el.getElementsByTagName("*");
+      for (var i = 0; i < all.length; i++) { var n = all[i].localName.toLowerCase(); if (n === "displaycolor" || n === "color") { var v = all[i].textContent.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) return v[0] === "#" ? v : "#" + v; if (/^[0-9a-f]{8}$/i.test(v)) return "#" + v.slice(2); if (/^[a-z]+$/i.test(v)) { var o = new Option().style; o.color = v; if (o.color) return v.toLowerCase(); } } }
+      return null;
+    }
+    [].slice.call(doc.querySelectorAll("trk")).forEach(function (t) {
+      [].slice.call(t.querySelectorAll("trkseg")).forEach(function (s) { var p = pts(s, "trkpt"); if (p.length > 1) segs.push({ name: nm(t) || "Tracé " + (segs.length + 1), pts: thin(p), color: col(t) }); });
+    });
+    [].slice.call(doc.querySelectorAll("rte")).forEach(function (r) { var p = pts(r, "rtept"); if (p.length > 1) segs.push({ name: nm(r) || "Tracé " + (segs.length + 1), pts: thin(p), color: col(r) }); });
+    if (!segs.length) return null;
+    segs.forEach(function (s, i) { if (!s.color) s.color = segs.length > 1 ? PAL[i % PAL.length] : "#e6194b"; });
+    var meta = doc.querySelector("metadata"), name = (meta && nm(meta)) || (segs.length === 1 && segs[0].name) || fallback;
+    return { name: name, segs: segs };
+  }
+  function showRoute(fit) {
+    vhGroup.clearLayers(); cur = null;
+    var r = routes.filter(function (x) { return x.id === routeId; })[0];
+    $("bVh").classList.toggle("on", !!r);
+    if (!r) return;
+    cur = r; var all = [];
+    r.segs.forEach(function (s) {
+      L.polyline(s.pts, { pane: "vhPane", color: "#fff", weight: 9, opacity: .9, interactive: false }).addTo(vhGroup);
+      L.polyline(s.pts, { pane: "vhPane", color: s.color, weight: 5, opacity: 1, interactive: false }).addTo(vhGroup);
+      all = all.concat(s.pts);
+    });
+    if (fit && all.length) map.fitBounds(L.latLngBounds(all).pad(0.1));
+    say("Tracé : " + r.name);
+  }
+  function selectRoute(id, fit) { routeId = id; LS("vt-route", id); showRoute(fit); }
+
+  // Liste des GPX publiés sur le serveur (API GitHub sur github.io, sinon itineraires.json)
+  function listServer() {
+    var m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split("/")[1];
+    var viaApi = m && repo && !/\.html?$/i.test(repo)
+      ? fetch("https://api.github.com/repos/" + m[1] + "/" + repo + "/contents/itineraires").then(function (r) { if (!r.ok) throw 0; return r.json(); })
+          .then(function (it) { return it.filter(function (i) { return /\.gpx$/i.test(i.name); }).map(function (i) { return { name: i.name.replace(/\.gpx$/i, ""), file: "itineraires/" + i.name }; }); })
+      : Promise.reject();
+    return viaApi.catch(function () {
+      return fetch("itineraires.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+        if (d && !Array.isArray(d)) d = d.itineraires || [];
+        return d.map(function (x) { return typeof x === "string" ? { name: x.replace(/^.*\//, "").replace(/\.gpx$/i, ""), file: /\//.test(x) ? x : "itineraires/" + x } : x; }).filter(function (x) { return x && x.file; });
+      });
+    });
+  }
+  function addRoute(g, file) {
+    var id = file ? "srv:" + file : "loc:" + Date.now() + Math.random().toString(36).slice(2, 5);
+    routes = routes.filter(function (r) { return r.id !== id; });
+    routes.push({ id: id, name: g.name, segs: g.segs, file: file || null });
+    saveRoutes(); return id;
+  }
+
+  // ---------- Position ----------
+  var meMarker = null, accCircle = null, watchId = null, following = false, lastPos = null, wake = null;
+  var rec = LS("vt-rec") || { on: false, pts: [] }, recLine = L.polyline([], { pane: "recPane", color: "#1a73e8", weight: 4, opacity: .9 }).addTo(map), recStart = 0, tickT = null;
+  function wantGps() { return gpsOn || rec.on; }
+  var gpsOn = false;
+  function watchStart() {
+    if (watchId !== null) return;
+    if (!navigator.geolocation) { say("GPS indisponible sur cet appareil.", true); return; }
+    watchId = navigator.geolocation.watchPosition(onPos, function (e) {
+      say(e.code === 1 ? "Localisation refusée : l'autoriser dans les réglages." : "Signal GPS indisponible.", true);
+    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {});
+  }
+  function watchStop() {
+    if (watchId === null || wantGps()) return;
+    navigator.geolocation.clearWatch(watchId); watchId = null;
+    if (wake) { wake.release().catch(function () {}); wake = null; }
+    if (meMarker) { map.removeLayer(meMarker); meMarker = null; } if (accCircle) { map.removeLayer(accCircle); accCircle = null; }
+    $("info").hidden = true;
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && watchId !== null && navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {});
+  });
+  function onPos(pos) {
+    var p = [pos.coords.latitude, pos.coords.longitude], acc = pos.coords.accuracy || 0;
+    lastPos = p;
+    if (!meMarker) { meMarker = L.marker(p, { icon: L.divIcon({ className: "", html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(map); accCircle = L.circle(p, { radius: acc, weight: 1, color: "#1a73e8", fillOpacity: .1, interactive: false }).addTo(map); }
+    else { meMarker.setLatLng(p); accCircle.setLatLng(p).setRadius(acc); }
+    if (following) map.setView(p, Math.max(map.getZoom(), 16), { animate: true });
+    if (rec.on && acc <= 50) {
+      var last = rec.pts[rec.pts.length - 1];
+      if (!last || hav([last[0], last[1]], p) >= 3) {
+        rec.pts.push([+p[0].toFixed(6), +p[1].toFixed(6), Date.now(), pos.coords.altitude != null ? Math.round(pos.coords.altitude) : null]);
+        recLine.addLatLng(p);
+        if (rec.pts.length % 10 === 0) LS("vt-rec", rec);
+      }
+    }
+    updateInfo(p, acc);
+  }
+  function updateInfo(p, acc) {
+    var el = $("info"), txt = "± " + Math.round(acc) + " m";
+    if (cur) {
+      var best = null;
+      cur.segs.forEach(function (s) { var r = project(p, s.pts); if (!best || r.d < best.d) { best = r; best.name = s.name; } });
+      if (best) txt = (best.d < 30 ? "Sur le tracé" : "À " + fmtD(best.d) + " du tracé") + " · " + fmtD(best.along) + " / " + fmtD(best.total) + " · reste " + fmtD(Math.max(0, best.total - best.along));
+      el.style.background = best && best.d < 30 ? "rgba(46,158,107,.92)" : "";
+    } else el.style.background = "";
+    if (rec.on) txt = "● " + fmtD(recDist()) + " · " + txt;
+    el.textContent = txt; el.hidden = false;
+  }
+  function recDist() { var d = 0; for (var i = 1; i < rec.pts.length; i++) d += hav(rec.pts[i - 1], rec.pts[i]); return d; }
+  $("bGps").onclick = function () {
+    if (!gpsOn) {
+      gpsOn = true; following = true; watchStart(); $("bGps").classList.add("on");
+      if (lastPos) map.setView(lastPos, Math.max(map.getZoom(), 16)); else say("Recherche du signal GPS…");
+    } else if (!following) { following = true; if (lastPos) map.setView(lastPos, Math.max(map.getZoom(), 16)); $("bGps").classList.add("on"); }
+    else { gpsOn = false; following = false; $("bGps").classList.remove("on"); watchStop(); }
+  };
+  map.on("dragstart", function () { if (following) { following = false; $("bGps").classList.remove("on"); $("bGps").style.outline = "3px solid #f5b400"; } });
+  $("bGps").addEventListener("click", function () { if (following) $("bGps").style.outline = ""; });
+
+  // ---------- Enregistrement ----------
+  function tick() {
+    if (!rec.on) return;
+    var s = Math.floor((Date.now() - recStart) / 1000), p = function (n) { return String(n).padStart(2, "0"); };
+    $("recLbl").textContent = p(Math.floor(s / 3600)) + ":" + p(Math.floor(s / 60) % 60) + ":" + p(s % 60);
+  }
+  function recUi() { $("bRec").classList.toggle("on", rec.on); if (!rec.on) $("recLbl").textContent = "REC"; }
+  function recBegin(resume) {
+    if (!resume) rec = { on: true, pts: [], t0: Date.now() }; else rec.on = true;
+    recStart = rec.t0 || Date.now(); LS("vt-rec", rec);
+    recLine.setLatLngs(rec.pts.map(function (q) { return [q[0], q[1]]; }));
+    recUi(); watchStart(); clearInterval(tickT); tickT = setInterval(tick, 1000); tick();
+  }
+  function toGpx(t) {
+    var pts = t.pts.map(function (q) {
+      return '<trkpt lat="' + q[0] + '" lon="' + q[1] + '">' + (q[3] != null ? "<ele>" + q[3] + "</ele>" : "") + "<time>" + new Date(q[2]).toISOString() + "</time></trkpt>";
+    }).join("");
+    var nm = t.name.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VhTrack" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>' + nm + "</name></metadata><trk><name>" + nm + "</name><trkseg>" + pts + "</trkseg></trk></gpx>";
+  }
+  function stamp(d) { var p = function (n) { return String(n).padStart(2, "0"); }; d = new Date(d); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "_" + p(d.getHours()) + "h" + p(d.getMinutes()); }
+  function recEnd() {
+    rec.on = false; clearInterval(tickT); recUi();
+    var pts = rec.pts; rec = { on: false, pts: [] }; LS("vt-rec", null); try { localStorage.removeItem("vt-rec"); } catch (e) {}
+    recLine.setLatLngs([]); watchStop(); $("info").hidden = !wantGps();
+    if (pts.length < 2) { say("Trace trop courte : non enregistrée.", true); return; }
+    var traces = LS("vt-traces") || [], t = { id: "t" + Date.now(), name: "VH " + stamp(pts[0][2]), date: pts[0][2], pts: pts };
+    traces.unshift(t);
+    if (!LS("vt-traces", traces)) { say("Stockage plein : exporter puis supprimer d'anciennes traces.", true); openSheet("tr"); shareTrace(t); return; }
+    say("Trace enregistrée (" + fmtD(traceDist(t)) + ").");
+    openSheet("tr");
+  }
+  function traceDist(t) { var d = 0; for (var i = 1; i < t.pts.length; i++) d += hav(t.pts[i - 1], t.pts[i]); return d; }
+  $("bRec").onclick = function () {
+    if (!rec.on) recBegin(false);
+    else if (confirm("Arrêter et enregistrer la trace ?")) recEnd();
+  };
+  window.addEventListener("pagehide", function () { if (rec.on) LS("vt-rec", rec); });
+
+  // Partage / export GPX
+  function shareTrace(t) {
+    var gpx = toGpx(t), fname = t.name.replace(/[^\w\-]+/g, "_") + ".gpx", types = ["application/gpx+xml", "text/xml", "application/octet-stream"];
+    function dl() {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" })); a.download = fname; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); say("Fichier GPX téléchargé.");
+    }
+    if (navigator.share && navigator.canShare) {
+      for (var i = 0; i < types.length; i++) {
+        var f = new File([gpx], fname, { type: types[i] });
+        if (navigator.canShare({ files: [f] })) {
+          navigator.share({ files: [f], title: t.name, text: "Trace GPX " + t.name }).catch(function (e) { if (e && e.name !== "AbortError") dl(); });
+          return;
+        }
+      }
+    }
+    dl();
+  }
+
+  // ---------- Fenêtre : tracés / traces / hors ligne ----------
+  var tab = "vh";
+  function openSheet(t) { tab = t; $("sheet").classList.add("on"); renderTab(); }
+  function closeSheet() { $("sheet").classList.remove("on"); }
+  $("sheetX").onclick = closeSheet;
+  $("sheet").addEventListener("click", function (e) { if (e.target === $("sheet")) closeSheet(); });
+  $("bVh").onclick = function () { openSheet("vh"); };
+  $("bMenu").onclick = function () { openSheet("tr"); };
+  [].forEach.call(document.querySelectorAll("#tabs [data-t]"), function (b) { b.onclick = function () { tab = b.dataset.t; renderTab(); }; });
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function btn(txt, cls, fn) { var b = el("button", "btn " + (cls || ""), txt); b.onclick = fn; return b; }
+  function renderTab() {
+    [].forEach.call(document.querySelectorAll("#tabs [data-t]"), function (b) { b.classList.toggle("on", b.dataset.t === tab); });
+    var c = $("content"); c.innerHTML = "";
+    (tab === "vh" ? tabVh : tab === "tr" ? tabTr : tabOff)(c);
+  }
+  function tabVh(c) {
+    if (cur) { var r0 = el("div", "row"); r0.appendChild(el("div", "t", "Affiché : " + cur.name)); r0.appendChild(btn("Masquer", "sec sm", function () { selectRoute(null); renderTab(); })); c.appendChild(r0); }
+    c.appendChild(el("div", "note", "Tracés enregistrés dans l'appareil (utilisables hors ligne)"));
+    var mine = routes.slice().reverse(), box = el("div");
+    if (!mine.length) box.appendChild(el("div", "note", "Aucun tracé pour l'instant."));
+    mine.forEach(function (r) {
+      var row = el("div", "row"); row.appendChild(el("div", "t", r.name + "<small>" + r.segs.length + " segment" + (r.segs.length > 1 ? "s" : "") + (r.file ? " · serveur" : " · importé") + "</small>"));
+      row.appendChild(btn("Afficher", "sm", function () { selectRoute(r.id, true); closeSheet(); }));
+      row.appendChild(btn("✕", "sec sm", function () { if (!confirm("Retirer « " + r.name + " » de l'appareil ?")) return; routes = routes.filter(function (x) { return x.id !== r.id; }); saveRoutes(); if (routeId === r.id) selectRoute(null); renderTab(); }));
+      box.appendChild(row);
+    });
+    c.appendChild(box);
+    c.appendChild(el("div", "note", "<b>Tracés du serveur</b> (nécessite internet)"));
+    var srv = el("div"), b = btn("Charger la liste", "sec", function () {
+      srv.innerHTML = '<div class="note">Chargement…</div>';
+      listServer().then(function (l) {
+        srv.innerHTML = ""; if (!l.length) srv.appendChild(el("div", "note", "Aucun GPX dans le dossier itineraires/ du serveur."));
+        l.forEach(function (it) {
+          var row = el("div", "row"); row.appendChild(el("div", "t", it.name));
+          row.appendChild(btn("Charger", "sm", function () {
+            fetch(it.file).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+              var g = parseGpx(t, it.name); if (!g) throw 0; g.name = it.name; var id = addRoute(g, it.file); selectRoute(id, true); closeSheet();
+            }).catch(function () { say("Chargement impossible de « " + it.name + " ».", true); });
+          }));
+          srv.appendChild(row);
+        });
+      }).catch(function () { srv.innerHTML = '<div class="note">Liste indisponible (pas de connexion ?).</div>'; });
+    });
+    c.appendChild(b); c.appendChild(srv);
+    var fi = el("input"); fi.type = "file"; fi.accept = ".gpx,application/gpx+xml,text/xml"; fi.multiple = true; fi.hidden = true;
+    fi.onchange = function () {
+      var jobs = [].slice.call(fi.files).map(function (f) { return f.text().then(function (t) { var g = parseGpx(t, f.name.replace(/\.gpx$/i, "")); if (g) return addRoute(g, null); }); });
+      Promise.all(jobs).then(function (ids) { ids = ids.filter(Boolean); if (ids.length) { selectRoute(ids[ids.length - 1], true); closeSheet(); } else say("Aucun tracé lisible dans ce fichier.", true); });
+    };
+    c.appendChild(el("div", "note", "<b>Depuis l'appareil</b>")); c.appendChild(btn("Importer un fichier GPX…", "sec", function () { fi.click(); })); c.appendChild(fi);
+  }
+  function tabTr(c) {
+    var traces = LS("vt-traces") || [];
+    if (rec.on || rec.pts.length) c.appendChild(el("div", "note", "Enregistrement en cours : " + fmtD(recDist()) + "."));
+    if (!traces.length) c.appendChild(el("div", "note", "Aucune trace enregistrée. Appuyer sur REC pour en démarrer une."));
+    traces.forEach(function (t) {
+      var row = el("div", "row"); row.appendChild(el("div", "t", t.name + "<small>" + fmtD(traceDist(t)) + " · " + t.pts.length + " points</small>"));
+      row.appendChild(btn("Voir", "sec sm", function () {
+        vhGroup.clearLayers(); var ll = t.pts.map(function (q) { return [q[0], q[1]]; });
+        L.polyline(ll, { pane: "vhPane", color: "#1a73e8", weight: 5 }).addTo(vhGroup); map.fitBounds(L.latLngBounds(ll).pad(0.1)); routeId = null; $("bVh").classList.remove("on"); cur = null; closeSheet();
+      }));
+      row.appendChild(btn("Partager", "sm", function () { shareTrace(t); }));
+      row.appendChild(btn("✕", "red sm", function () {
+        if (!confirm("Supprimer « " + t.name + " » ? Pensez à l'exporter avant.")) return;
+        LS("vt-traces", (LS("vt-traces") || []).filter(function (x) { return x.id !== t.id; })); renderTab();
+      }));
+      c.appendChild(row);
+    });
+  }
+
+  // ---------- Hors ligne ----------
+  var OFFC = "vhtrack-offline-tiles", dlStop = false;
+  function tileXY(lat, lon, z) { var n = Math.pow(2, z), r = lat * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)]; }
+  function zone() {
+    var all = [];
+    if (cur) cur.segs.forEach(function (s) { all = all.concat(s.pts); });
+    if (all.length) { var b = L.latLngBounds(all); return { b: b.pad(0.15), what: "autour du tracé « " + cur.name + " »" }; }
+    return { b: map.getBounds(), what: "de la zone affichée" };
+  }
+  function listTiles(bases, zmax) {
+    var z0 = zone().b, urls = [];
+    for (var z = 10; z <= zmax; z++) {
+      var a = tileXY(z0.getNorth(), z0.getWest(), z), b = tileXY(z0.getSouth(), z0.getEast(), z);
+      for (var x = a[0]; x <= b[0]; x++) for (var y = a[1]; y <= b[1]; y++)
+        bases.forEach(function (bs) { urls.push(bs.url.replace("{z}", z).replace("{x}", x).replace("{y}", y)); });
+    }
+    return urls;
+  }
+  function tabOff(c) {
+    c.appendChild(el("div", "note", "Préparer la carte <b>" + zone().what + "</b> avant de partir sur le terrain. Les cartes téléchargées restent dans l'appareil."));
+    var chk = {};
+    BASES.filter(function (b) { return b.dl; }).forEach(function (b) {
+      var l = el("label", "chk"), i = el("input"); i.type = "checkbox"; i.checked = true; chk[b.k] = i; l.appendChild(i); l.appendChild(document.createTextNode(b.lbl === "IGN" ? "Plan IGN" : "Photographie aérienne")); c.appendChild(l);
+    });
+    c.appendChild(el("div", "note", "Le fond « Plan » (OpenStreetMap) n'est pas téléchargeable : ses serveurs l'interdisent. Il reste utilisable hors ligne pour les zones déjà consultées."));
+    var sel = el("select"); [[15, "Détail moyen (zoom 15)"], [16, "Détail élevé (zoom 16)"], [17, "Détail maximal (zoom 17)"]].forEach(function (o) { sel.add(new Option(o[1], o[0])); }); sel.value = 16;
+    var est = el("div", "note"); c.appendChild(sel); c.appendChild(est);
+    function upd() { var bs = BASES.filter(function (b) { return chk[b.k] && chk[b.k].checked; }), n = listTiles(bs, +sel.value).length; est.innerHTML = n + " tuiles à télécharger (environ " + Math.round(n * 0.035 * 10) / 10 + " Mo)." + (n > 15000 ? ' <b style="color:#d64040">Trop volumineux : réduire le détail ou zoomer sur la zone.</b>' : ""); return { n: n, bs: bs }; }
+    sel.onchange = upd; Object.keys(chk).forEach(function (k) { chk[k].onchange = upd; }); upd();
+    var prog = el("progress"); prog.hidden = true; var st = el("div", "note");
+    var go = btn("Télécharger", "", function () {
+      var u = upd(); if (!u.bs.length) { st.textContent = "Cocher au moins un fond."; return; }
+      if (u.n > 15000) return;
+      dlStop = false; go.disabled = true; prog.hidden = false; prog.max = u.n + 2; prog.value = 0;
+      Promise.all(["donnees/lineaire.json", "donnees/pr.json"].map(function (f) { return fetch(f).catch(function () {}); })).then(function () {
+        prog.value = 2; return caches.open(OFFC);
+      }).then(function (cache) {
+        var urls = listTiles(u.bs, +sel.value), i = 0, done = 0, fail = 0;
+        function worker() {
+          if (dlStop || i >= urls.length) return Promise.resolve();
+          var url = urls[i++];
+          return cache.match(url).then(function (h) {
+            if (h) return;
+            return fetch(url, { mode: "cors", credentials: "omit" }).then(function (r) { if (r.ok) return cache.put(url, r); fail++; }).catch(function () { fail++; });
+          }).then(function () { done++; if (done % 20 === 0) { prog.value = done + 2; st.textContent = done + " / " + urls.length; } return worker(); });
+        }
+        return Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]).then(function () {
+          prog.value = prog.max; go.disabled = false;
+          st.textContent = dlStop ? "Téléchargement interrompu." : "Terminé : " + (done - fail) + " tuiles disponibles hors ligne" + (fail ? " (" + fail + " échecs, relancer pour compléter)" : ".");
+        });
+      }).catch(function () { go.disabled = false; st.textContent = "Échec du téléchargement (connexion ?)."; });
+    });
+    var stop = btn("Arrêter", "sec", function () { dlStop = true; });
+    var wrap = el("div", "row"); wrap.appendChild(go); wrap.appendChild(stop); c.appendChild(wrap); c.appendChild(prog); c.appendChild(st);
+    var del = btn("Tout supprimer (cartes téléchargées)", "red sm", function () { if (confirm("Supprimer toutes les cartes hors ligne ?")) caches.delete(OFFC).then(function () { st.textContent = "Cartes hors ligne supprimées."; }); });
+    c.appendChild(el("div", "note", "")); c.appendChild(del);
+    if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { c.appendChild(el("div", "note", "Stockage utilisé : " + Math.round(e.usage / 1048576) + " Mo sur " + Math.round(e.quota / 1048576) + " Mo.")); });
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  }
+
+  // ---------- Démarrage ----------
+  setRd(rdOn); setPr(prOn);
+  if (routeId && routes.some(function (r) { return r.id === routeId; })) showRoute(!v0); else routeId = null;
+  if (rec.on || rec.pts.length > 1) {
+    recLine.setLatLngs(rec.pts.map(function (q) { return [q[0], q[1]]; }));
+    if (confirm("Une trace était en cours d'enregistrement (" + fmtD(recDist()) + "). La reprendre ?\n(Annuler = l'enregistrer telle quelle)")) recBegin(true);
+    else recEnd();
+  }
+  if ("serviceWorker" in navigator) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  document.addEventListener("fullscreenchange", function () { setTimeout(function () { map.invalidateSize(); }, 250); });
+  // Premier appui : plein écran si le navigateur le permet (hors mode installé)
+  var fsDone = false;
+  document.addEventListener("click", function () {
+    if (fsDone) return; fsDone = true;
+    var standalone = matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches;
+    if (!standalone && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function () {});
+  }, { once: true });
+})();
+</script>
+</body>
+</html>
