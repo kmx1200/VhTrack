@@ -37,3 +37,9 @@ icons/
 - Le fond OSM ne peut pas être téléchargé en masse (conditions d'usage OpenStreetMap) : il n'est disponible hors ligne que sur les zones déjà consultées.
 - Les traces sont stockées dans le navigateur (`localStorage`) : exporter les GPX régulièrement. Effacer les données du site les supprime.
 - Premier lancement : une connexion est nécessaire pour mettre Leaflet et les données en cache.
+
+## Cloudflare Pages
+
+L'API GitHub n'est pas utilisée hors `github.io` : la liste des tracés vient de `itineraires.json`.
+- Dépôt Git relié : *Build command* `python3 outils/generer_itineraires.py`, *Output directory* `/` — la liste se met à jour à chaque déploiement.
+- Envoi manuel (glisser-déposer) : ajouter le nom de chaque nouveau `.gpx` dans `itineraires.json`, ou lancer le script en local avant l'envoi.

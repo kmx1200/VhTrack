@@ -241,7 +241,7 @@ progress { width:100%; height:18px; }
       ? fetch("https://api.github.com/repos/" + m[1] + "/" + repo + "/contents/itineraires").then(function (r) { if (!r.ok) throw 0; return r.json(); })
           .then(function (it) { return it.filter(function (i) { return /\.gpx$/i.test(i.name); }).map(function (i) { return { name: i.name.replace(/\.gpx$/i, ""), file: "itineraires/" + i.name }; }); })
       : Promise.reject();
-    return viaApi.catch(function () {
+    return viaApi.then(function (l) { if (!l.length) throw 0; return l; }).catch(function () {
       return fetch("itineraires.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
         if (d && !Array.isArray(d)) d = d.itineraires || [];
         return d.map(function (x) { return typeof x === "string" ? { name: x.replace(/^.*\//, "").replace(/\.gpx$/i, ""), file: /\//.test(x) ? x : "itineraires/" + x } : x; }).filter(function (x) { return x && x.file; });
@@ -406,7 +406,7 @@ progress { width:100%; height:18px; }
     var srv = el("div"), b = btn("Charger la liste", "sec", function () {
       srv.innerHTML = '<div class="note">Chargement…</div>';
       listServer().then(function (l) {
-        srv.innerHTML = ""; if (!l.length) srv.appendChild(el("div", "note", "Aucun GPX dans le dossier itineraires/ du serveur."));
+        srv.innerHTML = ""; if (!l.length) srv.appendChild(el("div", "note", "Aucun GPX trouvé : la liste GitHub est inaccessible (limite de requêtes ou réseau) et itineraires.json est vide ou absent. Ajouter les noms des fichiers dans itineraires.json."));
         l.forEach(function (it) {
           var row = el("div", "row"); row.appendChild(el("div", "t", it.name));
           row.appendChild(btn("Charger", "sm", function () {
