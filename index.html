@@ -46,6 +46,7 @@ label.chk input { width:24px; height:24px; }
 select { min-height:48px; font-size:15px; padding:0 8px; border-radius:8px; }
 progress { width:100%; height:18px; }
 .prl { background:#14342f; color:#fff; border-radius:3px; font-size:11px; font-weight:700; padding:0 3px; white-space:nowrap; border:1px solid #fff; }
+.rdl span { position:absolute; left:0; top:0; transform:translate(-50%,-50%); padding:0 6px; font:700 11px/16px system-ui,sans-serif; white-space:nowrap; color:#fff; background:var(--c,#868e96); border:1.5px solid #fff; border-radius:9px; box-shadow:0 1px 3px #0005; text-shadow:0 0 2px #0006; }
 .me { width:18px; height:18px; border-radius:50%; background:#1a73e8; border:3px solid #fff; box-shadow:0 0 0 2px rgba(26,115,232,.4); }
 @media (orientation: portrait) {
   #app { flex-direction:column; }
@@ -104,6 +105,7 @@ progress { width:100%; height:18px; }
   map.createPane("rdPane").style.zIndex = 410;
   map.createPane("vhPane").style.zIndex = 420;
   map.createPane("recPane").style.zIndex = 430;
+  map.createPane("rdlPane").style.zIndex = 435;
   map.createPane("prPane").style.zIndex = 440;
   var baseIdx = Math.max(0, Math.min(2, +(LS("vt-base") || 0))), baseLayer = null;
   function setBase(i) {
@@ -117,7 +119,7 @@ progress { width:100%; height:18px; }
   setBase(baseIdx);
   $("bFond").onclick = function () { setBase((baseIdx + 1) % BASES.length); say("Fond : " + BASES[baseIdx].lbl); };
   var v0 = LS("vt-view"); if (v0) map.setView(v0.c, v0.z);
-  map.on("moveend", function () { LS("vt-view", { c: [map.getCenter().lat, map.getCenter().lng], z: map.getZoom() }); drawPr(); });
+  map.on("moveend", function () { LS("vt-view", { c: [map.getCenter().lat, map.getCenter().lng], z: map.getZoom() }); drawPr(); renderRdLabels(); });
   window.addEventListener("resize", function () { map.invalidateSize(); });
 
   var msgT;
@@ -149,20 +151,59 @@ progress { width:100%; height:18px; }
 
   // ---------- Référentiel RD et PR ----------
   var SITES = { "Questembert": "#d64040", "Muzillac": "#f08a24", "Grand-Champ": "#2e9e6b", "La Gacilly": "#e8c010", "Vannes / Saint-Avé": "#2a6fdb" };
+  function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function shortRoute(r) { return String(r).replace(/^(Ex)?\d{2}\s+/, function (m, e) { return e ? "Ex " : ""; }).replace(/^(Ex\s)?([A-Za-z]+)0+(?=\d)/, "$1$2"); }
+  function siteColor(s) { s = String(s || "").toLowerCase(); var k = [["questembert", "#e03131"], ["muzillac", "#f76707"], ["grand-champ", "#2f9e44"], ["gacilly", "#f5c400"], ["vannes", "#1c7ed6"]]; for (var i = 0; i < k.length; i++) if (s.indexOf(k[i][0]) >= 0) return k[i][1]; return "#868e96"; }
+  var rdData = null, rdLabels = L.layerGroup().addTo(map);
   var rdLayer = null, rdOn = !!LS("vt-rd"), prOn = !!LS("vt-pr"), prData = null, prGroup = L.layerGroup().addTo(map);
   function jget(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function setRd(on) {
     rdOn = on; LS("vt-rd", on); $("bRd").classList.toggle("on", on);
-    if (!on) { if (rdLayer) map.removeLayer(rdLayer); return; }
-    if (rdLayer) { rdLayer.addTo(map); return; }
+    if (!on) { if (rdLayer) map.removeLayer(rdLayer); renderRdLabels(); return; }
+    if (rdLayer) { rdLayer.addTo(map); renderRdLabels(); return; }
     jget("donnees/lineaire.json").then(function (fc) {
+      rdData = fc;
       rdLayer = L.geoJSON(fc, {
         pane: "rdPane",
-        style: function (f) { return { color: SITES[f.properties.site] || "#555", weight: 4, opacity: .85 }; },
-        onEachFeature: function (f, l) { var p = f.properties; l.bindPopup("<b>" + (p.axe || "").replace(/^56 /, "") + "</b><br>" + (p.site || "") + "<br>PR " + p.deb + " → " + p.fin); }
+        style: function (f) { return { color: siteColor(f.properties.site), weight: 4, opacity: .95 }; },
+        onEachFeature: function (f, l) { var p = f.properties; l.bindPopup("<b>" + esc(shortRoute(p.axe || "")) + "</b><br>" + esc(p.site || "") + "<br>PR " + esc(p.deb) + " → " + esc(p.fin)); }
       });
-      if (rdOn) rdLayer.addTo(map);
+      if (rdOn) { rdLayer.addTo(map); renderRdLabels(); }
     }).catch(function () { say("RD indisponible (données non chargées).", true); });
+  }
+  /* Étiquettes des noms de RD (zoom >= 11), répétées le long des tracés visibles */
+  function renderRdLabels() {
+    if (!rdLabels) return;
+    rdLabels.clearLayers();
+    var z = map.getZoom();
+    if (!rdOn || !rdData || z < 11) return;
+    var b = map.getBounds().pad(.1), n = 0, gap = 380, done = [];
+    function near(pt, txt) { for (var i = 0; i < done.length; i++) if (done[i].t === txt && Math.abs(done[i].p.x - pt.x) < 160 && Math.abs(done[i].p.y - pt.y) < 160) return true; return false; }
+    rdData.features.forEach(function (f) {
+      var g = f.geometry; if (!g || n >= 300) return;
+      var parts = g.type === "MultiLineString" ? g.coordinates : g.type === "LineString" ? [g.coordinates] : [];
+      var txt = shortRoute(f.properties.axe || ""), col = siteColor(f.properties.site);
+      parts.forEach(function (cs) {
+        var acc = gap / 2, prev = null;
+        cs.forEach(function (c) {
+          var ll = L.latLng(c[1], c[0]), p = map.project(ll, z), q = prev;
+          prev = { p: p };
+          if (!q) return;
+          var d = q.p.distanceTo(p);
+          if (!d) return;
+          while (acc <= d) {
+            var t = acc / d, pt = L.point(q.p.x + (p.x - q.p.x) * t, q.p.y + (p.y - q.p.y) * t);
+            var pos = map.unproject(pt, z);
+            if (b.contains(pos) && !near(pt, txt) && n < 300) {
+              done.push({ t: txt, p: pt }); n++;
+              L.marker(pos, { pane: "rdlPane", interactive: false, keyboard: false, icon: L.divIcon({ className: "rdl", html: '<span style="--c:' + col + '">' + esc(txt) + "</span>", iconSize: [0, 0] }) }).addTo(rdLabels);
+            }
+            acc += gap;
+          }
+          acc -= d;
+        });
+      });
+    });
   }
   function setPr(on) {
     prOn = on; LS("vt-pr", on); $("bPr").classList.toggle("on", on);
