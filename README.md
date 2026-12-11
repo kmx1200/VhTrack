@@ -1,6 +1,6 @@
 # VhTrack
 
-PWA minimaliste de suivi et d'enregistrement des tracés VH, pensée pour le Crosscall M5 (écran 960 × 480, paysage).
+PWA minimaliste de suivi et d'enregistrement des tracés VH, pensée pour le Crosscall M5 (écran 960 × 480), utilisable en paysage comme en portrait (boutons à droite en paysage, en bas en portrait).
 Dérivée de VHMaps : mêmes données `donnees/lineaire.json` (référentiel RD) et `donnees/pr.json` (PR).
 
 ## Structure

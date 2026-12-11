@@ -47,6 +47,12 @@ select { min-height:48px; font-size:15px; padding:0 8px; border-radius:8px; }
 progress { width:100%; height:18px; }
 .prl { background:#14342f; color:#fff; border-radius:3px; font-size:11px; font-weight:700; padding:0 3px; white-space:nowrap; border:1px solid #fff; }
 .me { width:18px; height:18px; border-radius:50%; background:#1a73e8; border:3px solid #fff; box-shadow:0 0 0 2px rgba(26,115,232,.4); }
+@media (orientation: portrait) {
+  #app { flex-direction:column; }
+  #side { width:100%; flex-direction:row; overflow-x:auto; overflow-y:hidden; padding:5px 6px calc(5px + env(safe-area-inset-bottom)); }
+  .b { flex:1 1 var(--btn); max-height:none; min-width:var(--btn); height:var(--btn); }
+  #bar { right:6px; flex-direction:column; align-items:flex-start; }
+}
 .leaflet-control-zoom a { width:44px !important; height:44px !important; line-height:44px !important; font-size:22px !important; }
 .leaflet-control-attribution { font-size:9px; }
 </style>
